@@ -1,0 +1,47 @@
+services:
+  # ── Production: built React app served by nginx ─────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # Reads from .env at build time; values baked into the JS bundle
+        VITE_STARKNET_RPC:                 ${VITE_STARKNET_RPC:-}
+        VITE_GUARDIAN_VAULT_ADDRESS:       ${VITE_GUARDIAN_VAULT_ADDRESS:-0x0}
+        VITE_PRICE_ORACLE_ADDRESS:         ${VITE_PRICE_ORACLE_ADDRESS:-0x0}
+        VITE_MOCK_BTC_ADDRESS:             ${VITE_MOCK_BTC_ADDRESS:-0x0}
+        VITE_MOCK_USDC_ADDRESS:            ${VITE_MOCK_USDC_ADDRESS:-0x0}
+        VITE_JEDISWAP_ADAPTER_ADDRESS:     ${VITE_JEDISWAP_ADAPTER_ADDRESS:-0x0}
+        VITE_JEDISWAP_ROUTER_ADDRESS:      ${VITE_JEDISWAP_ROUTER_ADDRESS:-0x0}
+        VITE_JEDISWAP_FACTORY_ADDRESS:     ${VITE_JEDISWAP_FACTORY_ADDRESS:-0x0}
+        VITE_JEDISWAP_NFT_MANAGER_ADDRESS: ${VITE_JEDISWAP_NFT_MANAGER_ADDRESS:-0x0}
+    image: btc-guardian-frontend
+    container_name: btc-guardian-frontend
+    ports:
+      - "${FRONTEND_PORT:-3300}:80"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # ── Dev: Vite hot-reload server ─────────────────────────────────────────
+  frontend-dev:
+    image: node:20-alpine
+    container_name: btc-guardian-dev
+    working_dir: /app
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules          # anonymous volume to avoid overwriting host node_modules
+    environment:
+      - CHOKIDAR_USEPOLLING=true   # needed for file-watch inside Docker
+    env_file:
+      - ./frontend/.env            # VITE_* vars
+    command: sh -c "npm ci --legacy-peer-deps && npm run dev -- --host 0.0.0.0 --port 5173"
+    ports:
+      - "${DEV_PORT:-3301}:5173"
+    restart: unless-stopped
+    profiles:
+      - dev                        # only started with: docker compose --profile dev up
